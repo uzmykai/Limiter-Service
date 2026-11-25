@@ -3,6 +3,7 @@ package org.uz.service.impl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
 import org.uz.enums.Status;
 import org.uz.model.Client;
 import org.uz.model.Response.ResponseModel;
@@ -14,6 +15,7 @@ import org.uz.utility.Constants;
 import java.util.Date;
 import java.util.Objects;
 
+@Service
 public class ClientServiceImpl implements ClientService {
 
     @Autowired
@@ -23,7 +25,7 @@ public class ClientServiceImpl implements ClientService {
     public ResponseEntity<ResponseModel> registerClient(ClientRequest request) {
         ResponseModel responseModel;
         var validateClientResponse = validateClientRequest(request);
-        if(validateClientResponse.getStatusCode().equals(HttpStatus.OK)){
+        if(validateClientResponse.getStatusCode().isError()){
             return validateClientResponse;
         }
 
@@ -38,14 +40,17 @@ public class ClientServiceImpl implements ClientService {
     @Override
     public ResponseEntity<ResponseModel> updateClient(ClientRequest request) {
         var validateClientResponse = validateClientRequest(request);
-        if(validateClientResponse.getStatusCode().equals(HttpStatus.OK)){
+        if(validateClientResponse.getStatusCode().isError()){
             return validateClientResponse;
         }
 
-        Client client = createClientModel(request);
-        clientRepository.save(client);
-
-        return new ResponseEntity<>(null, HttpStatus.NO_CONTENT);
+        return clientRepository.findByIpAddress(request.getIpAddress()).stream().findFirst()
+                .map(client -> {
+                    client.setStatus(getClientStatus(request.getStatus()));
+                    clientRepository.save(client);
+                    return ResponseEntity.noContent().<ResponseModel>build();
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @Override
@@ -80,7 +85,10 @@ public class ClientServiceImpl implements ClientService {
 
     private ResponseEntity<ResponseModel> validateClientRequest(ClientRequest request){
         ResponseModel model;
-        if(!Objects.equals(request.getStatus(), Status.INACTIVE.getName()) ||
+        if (request.getIpAddress() == null || request.getIpAddress().isBlank()) {
+            return ResponseEntity.badRequest().body(new ResponseModel(Constants.BAD_REQUEST_CODE, "IP address is required"));
+        }
+        if(!Objects.equals(request.getStatus(), Status.INACTIVE.getName()) &&
                 !Objects.equals(request.getStatus(), Status.ACTIVE.getName())){
             model =  new ResponseModel(Constants.BAD_REQUEST_CODE,
                     "{}: invalid status",Constants.BAD_REQUEST_MESSAGE);
@@ -90,6 +98,7 @@ public class ClientServiceImpl implements ClientService {
     }
     private Client createClientModel(ClientRequest request){
         Client client = new Client();
+        client.setIpAddress(request.getIpAddress());
         client.setStatus(getClientStatus(request.getStatus()));
         client.setDateCreated((new Date()).toString());
         client.setCreatedBy("System");
