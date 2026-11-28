@@ -3,6 +3,7 @@ package org.uz.service.impl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
 import org.uz.enums.Status;
 import org.uz.model.ClientRule;
 import org.uz.model.Response.ResponseModel;
@@ -14,6 +15,7 @@ import org.uz.utility.Constants;
 import java.util.Date;
 import java.util.Optional;
 
+@Service
 public class ClientRuleServiceImpl implements ClientRuleService {
 
     @Autowired
@@ -32,9 +34,11 @@ public class ClientRuleServiceImpl implements ClientRuleService {
 
     @Override
     public ResponseEntity<ResponseModel> updateClientRule(ClientRuleRequest clientRuleRequest) {
-        ClientRule clientRule = createClientRuleModel(clientRuleRequest);
-        clientRuleRepository.save(clientRule);
-        return new ResponseEntity<>(null, HttpStatus.NO_CONTENT);
+        return clientRuleRepository.findById(clientRuleRequest.getId()).map(clientRule -> {
+            applyClientRuleRequest(clientRule, clientRuleRequest);
+            clientRuleRepository.save(clientRule);
+            return ResponseEntity.noContent().<ResponseModel>build();
+        }).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @Override
@@ -60,18 +64,22 @@ public class ClientRuleServiceImpl implements ClientRuleService {
 
     private ClientRule createClientRuleModel(ClientRuleRequest clientRuleRequest){
         ClientRule clientRule = new ClientRule();
-        clientRule.setClientId(clientRuleRequest.getClientId());
-        clientRule.setRuleId(clientRuleRequest.getRuleId());
-        clientRule.setStatus(getClientRuleStatus(clientRuleRequest.getStatus()));
+        applyClientRuleRequest(clientRule, clientRuleRequest);
         clientRule.setDateCreated(new Date().toString());
         clientRule.setCreatedBy("System");
         return clientRule;
     }
+
+    private void applyClientRuleRequest(ClientRule clientRule, ClientRuleRequest clientRuleRequest) {
+        clientRule.setClientId(clientRuleRequest.getClientId());
+        clientRule.setRuleId(clientRuleRequest.getRuleId());
+        clientRule.setStatus(getClientRuleStatus(clientRuleRequest.getStatus()));
+    }
     private Status getClientRuleStatus(String status){
-        if(status.equals(Status.ACTIVE.getName())){
+        if(Status.ACTIVE.getName().equals(status)){
             return Status.ACTIVE;
         }
-        else if(status.equals(Status.INACTIVE.getName())){
+        else if(Status.INACTIVE.getName().equals(status)){
             return Status.INACTIVE;
         }
         else{
